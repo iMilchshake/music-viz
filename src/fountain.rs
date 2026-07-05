@@ -6,11 +6,11 @@ use macroquad_viewplane_camera::ViewplaneCamera;
 
 const WIDTH: f32 = 1000.;
 const HEIGHT: f32 = 1000.;
-const NUM_NODES: usize = 3000;
+const NUM_NODES: usize = 6000;
 const OFFSET: f32 = 100.;
-const SPEED: f32 = 2.;
-const CYCLE: f32 = 50.;
-const NODE_RENDER_FACTOR: f32 = 25.0;
+const SPEED: f32 = 10.;
+const CYCLE: f32 = 1000.;
+const NODE_RENDER_FACTOR: f32 = 20.0;
 const PERP_FACTOR: f32 = 0.001;
 
 #[derive(Debug)]
@@ -119,7 +119,7 @@ async fn main() {
             node_idx += 1;
         }
 
-        for i in 0..removed_nodes {
+        for _i in 0..removed_nodes {
             let mut new_node = Node::new(Vec2::new(center.x, center.y), 10.0);
             new_node.vel = Vec2::new(gen_range(-1.0, 1.0) * SPEED, gen_range(-1.0, 1.0) * SPEED);
             nodes.push(new_node);
