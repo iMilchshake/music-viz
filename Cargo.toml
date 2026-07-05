@@ -5,4 +5,5 @@ edition = "2024"
 
 [dependencies]
 macroquad = "0.4.15"
+macroquad-viewplane-camera = "0.1.0"
 ndarray = "0.17.2"

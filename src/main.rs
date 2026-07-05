@@ -1,8 +1,8 @@
 use std::f32::consts::PI;
 
 use macroquad::prelude::*;
-
 use macroquad::rand::gen_range;
+use macroquad_viewplane_camera::ViewplaneCamera;
 
 const WIDTH: f32 = 1000.;
 const HEIGHT: f32 = 1000.;
@@ -50,10 +50,27 @@ async fn main() {
         nodes.push(new_node);
     }
 
+    let mut vp_cam = ViewplaneCamera::new(WIDTH, HEIGHT);
+
     loop {
         clear_background(BLACK);
+        // draw_rectangle_lines(0., 0., WIDTH, HEIGHT, 1.0, WHITE);
 
-        draw_rectangle_lines(0., 0., WIDTH, HEIGHT, 1.0, WHITE);
+        vp_cam.set_viewport(0, 0, screen_width() as i32, screen_height() as i32);
+
+        // handle scroll wheel zoom + mouse drag panning
+        vp_cam.handle_inputs();
+
+        // apply camera (sets macroquad camera internally)
+        vp_cam.apply();
+
+        // let mut collisions: Array2<bool> = Array2::from_elem((NUM_NODES, NUM_NODES), false); // TODO: Assumes consistent num
+        //
+        // for node_idx in 0..NUM_NODES {
+        //     for node_other_idx in 0..NUM_NODES {
+        //         let diff = (nodes[node_idx].pos - nodes[node_other_idx].pos).length();
+        //     }
+        // }
 
         let center = Vec2::new(WIDTH / 2., HEIGHT / 2.);
         for node in nodes.iter_mut() {
@@ -73,20 +90,6 @@ async fn main() {
             }
 
             node.size = node.speed_mod * NODE_RENDER_FACTOR;
-        }
-
-        // let mut collisions: Array2<bool> = Array2::from_elem((NUM_NODES, NUM_NODES), false); // TODO: Assumes consistent num
-        //
-        // for node_idx in 0..NUM_NODES {
-        //     for node_other_idx in 0..NUM_NODES {
-        //         let diff = (nodes[node_idx].pos - nodes[node_other_idx].pos).length();
-        //     }
-        // }
-
-        for node_idx in 0..nodes.len() {
-            let node_idx_next = (node_idx + 1) % nodes.len();
-            let node = &nodes[node_idx];
-            let node_next = &nodes[node_idx_next];
 
             let target = ((node.pos.x / 50.0).cos() * 0.5) + 0.5;
             let d = 1. - (target - (node.pos.y) / HEIGHT).abs();
@@ -95,21 +98,14 @@ async fn main() {
             let d2 = 1. - (target2 - (node.pos.y) / HEIGHT).abs();
 
             let color = Color::new(
-                // (node.pos.x % CYCLE) / CYCLE, // red
-                0.0, // (node.pos.y % CYCLE) / CYCLE, // green
-                d2, d, // (node.pos.x / 100.0).sin(),
-                1.0,
+                (node.pos.x % CYCLE) / CYCLE, // red
+                // 0.0, // (node.pos.y % CYCLE) / CYCLE, // green
+                d2,
+                d, // (node.pos.x / 100.0).sin(),
+                1.0 - node.speed_mod,
             );
 
             draw_circle(node.pos.x, node.pos.y, node.size, color);
-            // draw_line(
-            //     node.pos.x,
-            //     node.pos.y,
-            //     node_next.pos.x,
-            //     node_next.pos.y,
-            //     1.0,
-            //     Color::new(1.0, 1.0, 1.0, 0.1),
-            // );
         }
 
         let mut removed_nodes = 0;
@@ -134,6 +130,9 @@ async fn main() {
         //     let target = ((x / 50.0).cos() * 0.5) + 0.5;
         //     draw_rectangle(x, target * HEIGHT, 1.0, 1.0, WHITE);
         // }
+
+        // restore default camera for rendering in global screen space (e.g. UI)
+        vp_cam.reset_camera();
 
         next_frame().await
     }
