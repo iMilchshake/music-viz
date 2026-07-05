@@ -7,7 +7,9 @@ edition = "2024"
 macroquad = "0.4.15"
 macroquad-viewplane-camera = "0.1.0"
 ndarray = "0.17.2"
+cpal = "0.15"
+ringbuf = "0.4"
+rustfft = "6"
 
-[[bin]]
-name = "fountain"
-path = "src/fountain.rs"
+[profile.release]
+opt-level = 3
