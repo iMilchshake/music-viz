@@ -3,15 +3,17 @@ use std::f32::consts::PI;
 use macroquad::prelude::*;
 use macroquad::rand::gen_range;
 use macroquad_viewplane_camera::ViewplaneCamera;
+use vibing::audio::AudioInputBuffer;
 
+const AUDIO_WINDOW: usize = 1024;
 const WIDTH: f32 = 1000.;
 const HEIGHT: f32 = 1000.;
 const NUM_NODES: usize = 6000;
-const OFFSET: f32 = 100.;
+const OFFSET: f32 = 20.;
 const SPEED: f32 = 10.;
 const CYCLE: f32 = 1000.;
 const NODE_RENDER_FACTOR: f32 = 20.0;
-const PERP_FACTOR: f32 = 0.001;
+const PERP_FACTOR: f32 = 0.002;
 
 #[derive(Debug)]
 struct Node {
@@ -34,6 +36,8 @@ impl Node {
 
 #[macroquad::main("BasicShapes")]
 async fn main() {
+    let mut audio = AudioInputBuffer::new(AUDIO_WINDOW).expect("failed to open audio input");
+
     // spawn in a circle
     let center = Vec2::new(WIDTH / 2., HEIGHT / 2.);
     let mut nodes = Vec::new();
@@ -52,7 +56,15 @@ async fn main() {
 
     let mut vp_cam = ViewplaneCamera::new(WIDTH, HEIGHT);
 
+    let mut max_rms: f32 = 0.2;
+
     loop {
+        let samples = audio.get_latest_samples();
+        let rms = (samples.iter().map(|x| x * x).sum::<f32>() / samples.len() as f32).sqrt();
+        max_rms = f32::max(max_rms, rms);
+        let width = (rms * 200.0) as usize;
+        println!("{:5.3} |{}", rms, "#".repeat(width.min(60)));
+
         clear_background(BLACK);
         // draw_rectangle_lines(0., 0., WIDTH, HEIGHT, 1.0, WHITE);
 
@@ -76,7 +88,13 @@ async fn main() {
         for node in nodes.iter_mut() {
             let max_dist = f32::min(WIDTH, HEIGHT) / 2.;
             let center_dist = (node.pos - center).length();
-            node.speed_mod = 1. - (center_dist / max_dist);
+            // node.speed_mod = 1. - (center_dist / max_dist);
+            // node.speed_mod =
+            //     1. - (((center_dist / max_dist) + ((rms + 0.1) / (max_rms + 0.1))) / 2.);
+
+            node.speed_mod = 1. - (center_dist / max_dist) + (0.25 * (rms / max_rms)) - 0.25;
+
+            assert!(node.speed_mod < 1.0);
 
             node.vel += PERP_FACTOR * node.vel.perp();
 
@@ -91,18 +109,18 @@ async fn main() {
 
             node.size = node.speed_mod * NODE_RENDER_FACTOR;
 
-            let target = ((node.pos.x / 50.0).cos() * 0.5) + 0.5;
+            let target = ((node.pos.x / (10.0 + (50. * rms / max_rms))).cos() * 0.5) + 0.5;
             let d = 1. - (target - (node.pos.y) / HEIGHT).abs();
 
-            let target2 = ((node.pos.x / 100.0).sin() * 0.5) + 0.5;
-            let d2 = 1. - (target2 - (node.pos.y) / HEIGHT).abs();
+            let target2 = ((node.pos.y / (50.0 + (25. * rms / max_rms))).sin() * 0.5) + 0.5;
+            let d2 = 1. - (target2 - (node.pos.x) / WIDTH).abs();
 
             let color = Color::new(
                 (node.pos.x % CYCLE) / CYCLE, // red
                 // 0.0, // (node.pos.y % CYCLE) / CYCLE, // green
                 d2,
                 d, // (node.pos.x / 100.0).sin(),
-                1.0 - node.speed_mod,
+                center_dist / max_dist,
             );
 
             draw_circle(node.pos.x, node.pos.y, node.size, color);
@@ -120,8 +138,18 @@ async fn main() {
         }
 
         for _i in 0..removed_nodes {
-            let mut new_node = Node::new(Vec2::new(center.x, center.y), 10.0);
-            new_node.vel = Vec2::new(gen_range(-1.0, 1.0) * SPEED, gen_range(-1.0, 1.0) * SPEED);
+            let angle = (gen_range(0., 1.)) * PI * 2.;
+            let mut new_node = Node::new(
+                Vec2::new(
+                    center.x + (angle.sin() * OFFSET),
+                    center.y + (angle.cos() * OFFSET),
+                ),
+                10.0,
+            );
+
+            let speed = gen_range(0.1, 1.0) * SPEED;
+            new_node.vel = Vec2::new(angle.sin() * speed, angle.cos() * speed);
+            dbg!(speed, new_node.vel, angle.sin());
             nodes.push(new_node);
         }
 
