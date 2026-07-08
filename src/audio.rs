@@ -1,6 +1,6 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat};
-use ringbuf::traits::{Consumer, Producer, Split};
+use ringbuf::traits::{Consumer, Observer, Producer, Split};
 use ringbuf::{HeapCons, HeapProd, HeapRb};
 
 /// Running buffer capture of the default audio input device
@@ -30,7 +30,6 @@ impl AudioInputBuffer {
         // these two can be held on seperate threads without blocking for real time audio analysiss
         let (prod, cons) = HeapRb::<f32>::new(window * RING_BUFFER_FACTOR).split();
 
-        //
         let err = |e| eprintln!("audio stream error: {e}");
         let stream = match supported_config.sample_format() {
             SampleFormat::F32 => build_stream::<f32>(&device, &stream_config, channels, prod, err),
@@ -51,34 +50,30 @@ impl AudioInputBuffer {
     /// Get (only) the most recent window of audio samples. older audio is discarded so latency stays low.
     pub fn get_latest_samples(&mut self) -> &[f32] {
         let window_length = self.window.len();
-        let mut chunk = [0.0f32; WINDOW_UPDATE_CHUNK_SIZE];
+        let available = self.buffer_consumer.occupied_len();
 
-        let mut drained = 0;
-
-        // we update our window by popping chunks from the ring buffer, until we have enough samples
-        loop {
-            // read samples from ring buffer (up to chunk size many samples)
-            let n_samples = self.buffer_consumer.pop_slice(&mut chunk);
-            drained += n_samples;
-
-            // no more samples in ring buffer -> done reading
-            if n_samples == 0 {
-                break;
-            }
-
-            // if more samples than required have been read -> use most up to date ones
-            if n_samples >= window_length {
-                self.window
-                    .copy_from_slice(&chunk[n_samples - window_length..n_samples]);
-            } else {
-                // drop the n oldest samples, shift the rest to the front
-                self.window.copy_within(n_samples.., 0);
-                // append the new samples to the end
-                self.window[window_length - n_samples..].copy_from_slice(&chunk[..n_samples]);
-            }
+        // nothing new arrived -> return the existing window unchanged
+        if available == 0 {
+            return &self.window;
         }
-        eprintln!("drained {drained}");
-        return &self.window;
+
+        if available >= window_length {
+            // more than a full window in buffer -> only use newest samples
+            self.buffer_consumer.skip(available - window_length);
+            self.buffer_consumer.pop_slice(&mut self.window);
+        } else {
+            // less than full window in buffer -> add new samples to window
+            self.window.copy_within(available.., 0);
+            self.buffer_consumer
+                .pop_slice(&mut self.window[window_length - available..]);
+        }
+        &self.window
+    }
+
+    /// Number of unread samples currently queued in the ring buffer.
+    /// Spikes when the consumer has stalled and is catching up.
+    pub fn buffer_size(&self) -> usize {
+        self.buffer_consumer.occupied_len()
     }
 
     pub fn sample_rate(&self) -> u32 {
